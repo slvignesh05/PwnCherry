@@ -1,0 +1,1 @@
+llvm/utils/git/github-automation.py text eol=lf -diff -merge executable
