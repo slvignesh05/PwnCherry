@@ -1,0 +1,48 @@
+name: Issue Release Workflow
+
+permissions:
+  contents: read
+
+on:
+  issue_comment:
+    types: [created, edited]
+  issues:
+    types: [opened]
+
+env:
+  COMMENT_BODY: ${{ github.event.action == 'opened' && github.event.issue.body || github.event.comment.body }}
+
+jobs:
+  backport-commits:
+    name: Backport Commits
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+      pull-requests: write
+    if: >-
+      (github.repository == 'w3shi-box/PwnCherry') &&
+      !startswith(github.event.comment.body, '<!--IGNORE-->') &&
+      contains(github.event.action == 'opened' && github.event.issue.body || github.event.comment.body, '/cherry-pick')
+    steps:
+      - name: Fetch LLVM sources
+        uses: actions/checkout@ff7abcd0c3c05ccf6adc123a8cd1fd4fb30fb493
+        with:
+          repository: w3shi-box/PwnCherry
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup Environment
+        run: |
+          pip install --require-hashes -r ./llvm/utils/git/requirements.txt
+          ./llvm/utils/git/github-automation.py --token ${{ github.token }} setup-llvmbot-git
+
+      - name: Backport Commits
+        run: |
+          printf "%s" "$COMMENT_BODY" | ./llvm/utils/git/github-automation.py \
+          --repo "$GITHUB_REPOSITORY" \
+          --token "${{ secrets.RELEASE_WORKFLOW_PR_CREATE }}" \
+          release-workflow \
+          --branch-repo-token ${{ secrets.RELEASE_WORKFLOW_PUSH_SECRET }} \
+          --issue-number ${{ github.event.issue.number }} \
+          --requested-by ${{ (github.event.action == 'opened' && github.event.issue.user.login) || github.event.comment.user.login }} \
+          auto
